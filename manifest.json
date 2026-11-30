@@ -1,0 +1,16 @@
+{
+  "name": "Vara Koto Pro — ভাড়া কত প্রো",
+  "short_name": "Vara Koto Pro",
+  "description": "All-in-One Shared Cost Calculator for Trips, Restaurants, Rent, Mess, Bazar & More.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f5fb",
+  "theme_color": "#001f3f",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

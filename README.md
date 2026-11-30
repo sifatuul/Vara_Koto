@@ -1,56 +1,55 @@
-# 🚌 Vara Koto 😁 (Travel Expense Splitter)
+# 💸 Vara Koto Pro (ভাড়া কত প্রো)
 
-A clean, fast, and fully client-side web application designed to calculate and split travel fares or group expenses among friends. It instantly calculates who owes what and generates a smart settlement invoice, making group trips hassle-free!
+An all-in-one, 100% offline-first shared cost calculator, bill splitter, and settlement planner built for trips, restaurants, rent/mess bills, bazar, parties, office lunches, ride shares, and more.
 
-## ✨ Features
+## ✨ What's New in Vara Koto Pro
 
-* **Smart Settlement Algorithm:** Automatically calculates the most efficient way to settle debts (e.g., "Person A pays Person B").
-* **Two-Way Tracking:** Distinct inputs for "Going" and "Returning" travel expenses.
-* **Dynamic Roster:** Easily add or remove friends from the calculation on the fly.
-* **Instant Invoice Generation:** Creates a beautiful, easy-to-read summary showing totals, individual balances, and settlement instructions.
-* **100% Offline & Serverless:** All calculations happen in the browser. No backend, database, or internet connection required!
-* **Responsive UI:** Mobile-friendly design that looks great on any device.
+- **11 Scenario Templates:** Travel/Trip Fare, Restaurant/Food Bill, Multi-day Tour, Rent & Utilities (Mess/Flat), Bazar/Grocery, Party/Event, Office Lunch, Ride Share (CNG/Uber/Pathao), Gift/Group Fund, Loan/Udhar Tracker, and Custom Case.
+- **Full Split Engine (8 Modes + Adjustments):** Equal, Shares/Weights, Percentage, Exact Amount, Item-wise (with shared dishes), Consumption (meter units or mess meal-rate), Days/Attendance proration, Ride Distance/Drop-off segments, plus per-person `+/-` adjustments.
+- **Extras Layer:** Proportional Service Charge (%), VAT (%) on subtotal or subtotal+service, flat/% Discounts, Tips (proportional/equal), Delivery/Fixed Fees, and deterministic Rounding (`0.01`, `1`, `5`, `10`) with zero missing paisa.
+- **Multi-Payer & Settlement Optimizer:** Supports multiple payers per expense, greedy minimum-transaction settlement, "Settle to One Person" mode, Paid/Pending tracking, and one-tap **bKash / Nagad / Rocket** number copy.
+- **Dedicated Quick Views:** Inline Restaurant Bill Editor (tap colored avatar chips per item) and Quick Attendance / Participation Grid (e.g., exclude someone who skipped the return leg).
+- **Explain Mode:** Tap **"How was this calculated?"** on any person's card to inspect every step and formula.
+- **Share & Export (100% Offline):** Copy formatted summary (EN / বাংলা), WhatsApp share, offline PNG invoice export, Print/PDF, CSV spreadsheet export, and JSON backup/restore.
+- **Bangladesh-Ready UX:** English / বাংলা toggle, Bangla numerals (`০-৯`), ৳ BDT default + multi-currency, Dark/Light mode, Undo/Redo, auto-save (`localStorage`), PWA offline caching, and full XSS sanitization.
 
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/216719e3-9e2b-45a5-b1a3-ae438e7bc404" />
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/eef1f678-1a0f-4714-a617-89fef8132bfe" />
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/55bdfdc5-2d47-4c00-a71f-ae96e00ec1de" />
+## 🚀 Usage
 
+### Local Usage (Zero Build Required)
+1. Unzip the folder.
+2. Open `index.html` directly in any modern browser (Chrome, Edge, Safari, Firefox).
+3. Everything runs locally and works offline.
 
+### Hosting
+Push the folder directly to **GitHub Pages**, **Netlify**, or **Vercel** — no build step required. When hosted over HTTPS, the app also works as an installable offline PWA.
 
-## 🛠️ Tech Stack
+### Running Unit Tests
+```bash
+node tests/engine.test.js
+```
 
-* **Frontend:** HTML5, CSS3 (Flexbox, Gradients), Vanilla JavaScript.
-* **Fonts:** 'Hind Siliguri' (for Bengali text) & 'Roboto' (Google Fonts).
+## 📁 Folder Structure
+
+```text
+vara-koto-pro/
+├─ index.html
+├─ logo.png
+├─ manifest.json
+├─ sw.js
+├─ css/
+│  └─ styles.css
+├─ js/
+│  ├─ engine/       # rounding.js, splitModes.js, extras.js, settle.js, calculator.js
+│  ├─ scenarios/    # templates.js
+│  ├─ store/        # storage.js, state.js
+│  ├─ i18n/         # en.js, bn.js
+│  ├─ utils/        # sanitize.js, currency.js, share.js
+│  └─ ui/           # app.js, home.js, workspace.js, invoice.js, modals.js
+├─ tests/
+│  └─ engine.test.js
+└─ README.md
+```
 
 ---
 
-## 🚀 Setup & Installation Guide
-
-Because this application is completely client-side (no database or server required), setup is incredibly simple.
-
-### Local Usage
-
-1. Download or clone this repository.
-2. Open the `index.html` file directly in any modern web browser (Chrome, Safari, Edge, Firefox).
-3. The app will work instantly, even without an internet connection.
-
-### 🌐 Hosting
-
-If you want to share a live link with your friends so they can use the calculator on their own phones, you can host the `index.html` file for free on any of these platforms:
-
-* **[GitHub Pages](https://pages.github.com/)** (Highly Recommended - just push the HTML file to a repository and enable Pages in the settings).
-* **[Vercel](https://vercel.com/)** (Drag and drop the folder).
-* **[Netlify](https://www.netlify.com/)** (Drag and drop the folder).
-
----
-
-## 📝 How to Use
-
-1. **Enter Amounts:** Type the amount each person paid during the trip. You can log separate amounts for the "Going" journey and the "Returning" journey.
-2. **Add/Remove Friends:** Click the red **Remove** button to take someone off the list, or click **+ Add Friend** to add a new person to the calculation.
-3. **Calculate:** Click the **Calculate** button.
-4. **View Invoice:** Scroll down to see the generated Travel Invoice. It will show the total cost of the trip, how much each person should have paid (their share), and a precise **Settlement Instruction** list detailing exactly who needs to pay whom to balance the books!
-
----
-
-*Developed by Sifatul Islam*
+*Evolved from Vara Koto by Sifatul Islam*
