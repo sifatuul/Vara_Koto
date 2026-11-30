@@ -1,55 +1,77 @@
-# 💸 Vara Koto Pro (ভাড়া কত প্রো)
+# 🚌 Vara Koto 😁 — Shared Cost Calculator
 
-An all-in-one, 100% offline-first shared cost calculator, bill splitter, and settlement planner built for trips, restaurants, rent/mess bills, bazar, parties, office lunches, ride shares, and more.
+Split any shared cost fairly: travel fares, restaurant bills, rent and utilities, bazar, parties, office lunch and ride shares.
+Pick a case, add the people, enter the bills, and Vara Koto shows **who pays whom** with the fewest payments.
 
-## ✨ What's New in Vara Koto Pro
+100% client-side. No server, no sign-up, no build step. Your data stays in your browser.
 
-- **11 Scenario Templates:** Travel/Trip Fare, Restaurant/Food Bill, Multi-day Tour, Rent & Utilities (Mess/Flat), Bazar/Grocery, Party/Event, Office Lunch, Ride Share (CNG/Uber/Pathao), Gift/Group Fund, Loan/Udhar Tracker, and Custom Case.
-- **Full Split Engine (8 Modes + Adjustments):** Equal, Shares/Weights, Percentage, Exact Amount, Item-wise (with shared dishes), Consumption (meter units or mess meal-rate), Days/Attendance proration, Ride Distance/Drop-off segments, plus per-person `+/-` adjustments.
-- **Extras Layer:** Proportional Service Charge (%), VAT (%) on subtotal or subtotal+service, flat/% Discounts, Tips (proportional/equal), Delivery/Fixed Fees, and deterministic Rounding (`0.01`, `1`, `5`, `10`) with zero missing paisa.
-- **Multi-Payer & Settlement Optimizer:** Supports multiple payers per expense, greedy minimum-transaction settlement, "Settle to One Person" mode, Paid/Pending tracking, and one-tap **bKash / Nagad / Rocket** number copy.
-- **Dedicated Quick Views:** Inline Restaurant Bill Editor (tap colored avatar chips per item) and Quick Attendance / Participation Grid (e.g., exclude someone who skipped the return leg).
-- **Explain Mode:** Tap **"How was this calculated?"** on any person's card to inspect every step and formula.
-- **Share & Export (100% Offline):** Copy formatted summary (EN / বাংলা), WhatsApp share, offline PNG invoice export, Print/PDF, CSV spreadsheet export, and JSON backup/restore.
-- **Bangladesh-Ready UX:** English / বাংলা toggle, Bangla numerals (`০-৯`), ৳ BDT default + multi-currency, Dark/Light mode, Undo/Redo, auto-save (`localStorage`), PWA offline caching, and full XSS sanitization.
+## Open it
 
-## 🚀 Usage
+Double-click `index.html`. That's it. (Works offline; fonts fall back to system fonts when offline.)
 
-### Local Usage (Zero Build Required)
-1. Unzip the folder.
-2. Open `index.html` directly in any modern browser (Chrome, Edge, Safari, Firefox).
-3. Everything runs locally and works offline.
+To share a link with friends, host the folder for free on **GitHub Pages**, **Netlify** or **Vercel**.
+When served over https it also installs as an app (PWA) and works offline via `sw.js`.
 
-### Hosting
-Push the folder directly to **GitHub Pages**, **Netlify**, or **Vercel** — no build step required. When hosted over HTTPS, the app also works as an installable offline PWA.
+## What's new compared with v1
 
-### Running Unit Tests
-```bash
-node tests/engine.test.js
+| v1 | Pro |
+|---|---|
+| One "going" and one "returning" box per person | Any number of expenses, each with its own payer(s), participants and split rule |
+| Equal split only | Equal, **shares** (days, km, meter units, child = 0.5), **percent**, **exact**, **by item** |
+| Everyone pays every leg | Pick who shared each expense (skipped the return trip? just untick them) |
+| No tax handling | **Service charge, VAT, discount, tip, delivery fee**, shared in proportion to what each person had |
+| One payer | **Several people can pay** one bill |
+| "Took extra" not possible | **Took extra / skipped** adjustments on any shared bill |
+| Fixed 5 friends | Saved friends, add late joiners, rename, remove |
+| Lost on refresh | **Auto-saved**, history of splits, duplicate, backup and restore |
+| Text invoice | Ticket-style result with a balance table, tick-off payments, per-person "how was this calculated", category chart |
+| – | Share as text, **WhatsApp**, **PNG image**, **print / PDF**, **CSV** |
+| English | **English and বাংলা** (with Bangla numerals), light and dark theme |
+
+## Cases (templates)
+
+Travel fare · Restaurant bill · Tour or trip · Rent and utilities · Bazar · Party or event · Office lunch · Ride share · Custom.
+A case only sets sensible defaults (split mode, VAT / service charge, quick-add buttons). Every expense can use any split mode.
+
+## How the maths works
+
+- **By item**: each item's price is shared between the people you tap (nobody tapped = everyone).
+- **Adjustments**: the amount already includes them. *Took extra ৳100* charges that person ৳100 on top of an equal share of the rest; *skipped ৳80* credits them and the others cover it.
+- **Extras**: service charge is on the subtotal, VAT on subtotal + service charge, then the discount is subtracted. All three are shared in proportion to each person's base. Tip and delivery fee can be shared proportionally or equally.
+- **Rounding**: whole taka by default, or exact to 0.01. Rounding uses the largest-remainder method, so the shares **always add up to the bill to the last paisa**.
+- **Settlement**: *Fewest payments* splits the group into the largest possible sub-groups that cancel out and settles each (exact for up to 15 people with a balance). *Everyone via one person* picks a collector who receives from or pays everyone else.
+
+Worked example (also available through **Try a sample**): items ৳2,000 + 10% service + 15% VAT − ৳100 discount = **৳2,430**.
+
+## Project layout
+
+```
+index.html            page shell
+css/style.css         design tokens, light/dark, ticket, print styles
+js/engine.js          pure calculation (also runs in Node)
+js/i18n.js            English + Bangla strings, number formatting
+js/store.js           localStorage: sessions, friends, preferences
+js/ui.js              DOM helpers (no innerHTML, so names can't inject HTML)
+js/scenarios.js       case templates and categories
+js/editor.js          expense editor sheet with live preview
+js/export.js          text, CSV, PNG receipt
+js/app.js             routing, home, tabs, settlement
+sw.js, manifest.webmanifest, icons/    offline + install
+tests/                node tests for the engine and translations
+docs/IDEA-AND-ROADMAP.md   the full product idea and next steps
 ```
 
-## 📁 Folder Structure
+## Tests
 
-```text
-vara-koto-pro/
-├─ index.html
-├─ logo.png
-├─ manifest.json
-├─ sw.js
-├─ css/
-│  └─ styles.css
-├─ js/
-│  ├─ engine/       # rounding.js, splitModes.js, extras.js, settle.js, calculator.js
-│  ├─ scenarios/    # templates.js
-│  ├─ store/        # storage.js, state.js
-│  ├─ i18n/         # en.js, bn.js
-│  ├─ utils/        # sanitize.js, currency.js, share.js
-│  └─ ui/           # app.js, home.js, workspace.js, invoice.js, modals.js
-├─ tests/
-│  └─ engine.test.js
-└─ README.md
 ```
+node tests/engine.test.js   # 28 tests: split modes, extras, rounding, settlement, 300 random sessions
+node tests/i18n.test.js     # every text key exists in English and Bangla
+```
+
+## Ideas for later
+
+Loan / udhar tracker, group fund with target, receipt photo and OCR, voice input in Bangla, cloud sync with shared live sessions, bKash / Nagad numbers on settlement.
+See `docs/IDEA-AND-ROADMAP.md`.
 
 ---
-
-*Evolved from Vara Koto by Sifatul Islam*
+*Original app by Sifatul Islam. Pro upgrade built on the same idea.*

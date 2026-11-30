@@ -1,49 +1,39 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#001f3f" />
-  <meta name="description" content="Vara Koto Pro — All-in-One Shared Cost Calculator for Trips, Restaurants, Rent, Mess, Bazar & More." />
-  <title>Vara Koto Pro — ভাড়া কত প্রো</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Vara Koto 😁</title>
+  <meta name="description" content="Split travel fares, restaurant bills, rent, bazar and party costs fairly. Works offline." />
+  <meta name="theme-color" content="#0b6a4d" />
   <link rel="icon" href="logo.png" type="image/png" />
-  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script>
+    /* apply the saved theme before first paint to avoid a flash */
+    try {
+      var d = JSON.parse(localStorage.getItem('varakoto.v2') || '{}');
+      var th = d.prefs && d.prefs.theme;
+      if (th) document.documentElement.setAttribute('data-theme', th);
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <div id="app"></div>
-  <div id="modalRoot"></div>
-  <div id="toastRoot" aria-live="polite"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:24px">Vara Koto needs JavaScript to calculate your split.</p></noscript>
 
-  <!-- Utilities -->
-  <script src="js/utils/sanitize.js"></script>
-  <script src="js/utils/currency.js"></script>
-
-  <!-- Split Engine -->
-  <script src="js/engine/rounding.js"></script>
-  <script src="js/engine/splitModes.js"></script>
-  <script src="js/engine/extras.js"></script>
-  <script src="js/engine/settle.js"></script>
-  <script src="js/engine/calculator.js"></script>
-
-  <!-- Localization & Scenarios -->
-  <script src="js/i18n/en.js"></script>
-  <script src="js/i18n/bn.js"></script>
-  <script src="js/scenarios/templates.js"></script>
-
-  <!-- State & Sharing -->
-  <script src="js/store/storage.js"></script>
-  <script src="js/store/state.js"></script>
-  <script src="js/utils/share.js"></script>
-
-  <!-- UI Layer -->
-  <script src="js/ui/home.js"></script>
-  <script src="js/ui/invoice.js"></script>
-  <script src="js/ui/workspace.js"></script>
-  <script src="js/ui/modals.js"></script>
-  <script src="js/ui/app.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/scenarios.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

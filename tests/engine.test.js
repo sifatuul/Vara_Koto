@@ -1,215 +1,227 @@
+/* Run with:  node tests/engine.test.js */
 'use strict';
-
 const assert = require('assert');
-const sanitize = require('../js/utils/sanitize');
-const currency = require('../js/utils/currency');
-const rounding = require('../js/engine/rounding');
-const splitModes = require('../js/engine/splitModes');
-const extras = require('../js/engine/extras');
-const settle = require('../js/engine/settle');
-const calculator = require('../js/engine/calculator');
+const E = require('../js/engine.js');
 
 let passed = 0;
-
 function test(name, fn) {
-  fn();
-  passed++;
-  console.log(`  ✓ ${name}`);
+  try { fn(); passed++; console.log('  ok   ' + name); }
+  catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); process.exitCode = 1; }
 }
+const sum = (o) => E.r2(Object.values(o).reduce((a, b) => a + b, 0));
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.005, (msg || '') + ' expected ' + b + ' got ' + a);
+const P = ['a', 'b', 'c', 'd'];
+const base = (o) => Object.assign({
+  amount: 1000, splitMode: 'equal', participants: P.slice(), payers: [{ personId: 'a' }], multiPayer: false,
+  extras: {}, adjustments: [], items: []
+}, o);
 
-console.log('Running Vara Koto Pro Engine Tests...\n');
-
-// 1. Restaurant exact sample calculation from Spec Section 6
-test('Restaurant Bill (Spec Section 6): items + 10% service + 15% VAT on (sub+service) - 100 discount = 2430', () => {
-  const session = {
-    currency: 'BDT',
-    roundingStep: 0.01,
-    people: [
-      { id: 'A', name: 'A', weight: 1 },
-      { id: 'B', name: 'B', weight: 1 },
-      { id: 'C', name: 'C', weight: 1 },
-      { id: 'D', name: 'D', weight: 1 }
-    ],
-    expenses: [
-      {
-        id: 'e1',
-        title: 'Dinner',
-        splitMode: 'items',
-        payers: [{ personId: 'B', amount: 2430, autoFull: true }],
-        participants: ['A', 'B', 'C', 'D'],
-        items: [
-          { name: 'Burger', price: 400, assignees: ['A'] },
-          { name: 'Pasta', price: 500, assignees: ['B'] },
-          { name: 'Salad', price: 300, assignees: ['C'] },
-          { name: 'Shared Pizza', price: 600, assignees: ['A', 'B', 'C'] },
-          { name: 'Drinks', price: 200, assignees: ['D'] }
-        ],
-        extras: {
-          servicePct: 10,
-          vatPct: 15,
-          vatOnService: true,
-          discountType: 'flat',
-          discount: 100,
-          tip: 0,
-          deliveryFee: 0
-        }
-      }
-    ]
-  };
-
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.grandTotal, 2430);
-  assert.strictEqual(res.personStats.A.owed, 729);
-  assert.strictEqual(res.personStats.B.owed, 850.5);
-  assert.strictEqual(res.personStats.C.owed, 607.5);
-  assert.strictEqual(res.personStats.D.owed, 243);
-  assert.strictEqual(res.transfers.length, 3);
+console.log('Split modes');
+test('equal split adds up', () => {
+  const r = E.calcExpense(base({}));
+  assert.ok(r.ok);
+  assert.deepStrictEqual(r.owed, { a: 250, b: 250, c: 250, d: 250 });
+  assert.deepStrictEqual(r.paid, { a: 1000 });
+});
+test('equal split of 100 among 3 keeps every paisa', () => {
+  const r = E.calcExpense(base({ amount: 100, participants: ['a', 'b', 'c'] }), { unit: 0.01 });
+  near(sum(r.owed), 100);
+  assert.deepStrictEqual(Object.values(r.owed).sort(), [33.33, 33.33, 33.34]);
+});
+test('whole-taka rounding still sums to the total', () => {
+  const r = E.calcExpense(base({ amount: 100, participants: ['a', 'b', 'c'] }), { unit: 1 });
+  assert.strictEqual(sum(r.owed), 100);
+  Object.values(r.owed).forEach((v) => assert.strictEqual(v, Math.round(v)));
+});
+test('shares: child pays half of an adult', () => {
+  const r = E.calcExpense(base({ amount: 1000, splitMode: 'shares', participants: ['a', 'b', 'c'], shares: { a: 1, b: 1, c: 0.5 } }), { unit: 0.01 });
+  near(r.owed.a, 400); near(r.owed.b, 400); near(r.owed.c, 200);
+});
+test('shares: units/days style numbers', () => {
+  const r = E.calcExpense(base({ amount: 3000, splitMode: 'shares', participants: ['a', 'b'], shares: { a: 20, b: 10 } }));
+  near(r.owed.a, 2000); near(r.owed.b, 1000);
+});
+test('percent split', () => {
+  const r = E.calcExpense(base({ amount: 1000, splitMode: 'percent', participants: ['a', 'b', 'c'], percents: { a: 50, b: 30, c: 20 } }));
+  near(r.owed.a, 500); near(r.owed.b, 300); near(r.owed.c, 200);
+  assert.strictEqual(r.warnings.length, 0);
+});
+test('percent not 100 warns and scales', () => {
+  const r = E.calcExpense(base({ amount: 1000, splitMode: 'percent', participants: ['a', 'b'], percents: { a: 30, b: 30 } }));
+  assert.strictEqual(r.warnings[0].code, 'percentNot100');
+  near(r.owed.a, 500); near(r.owed.b, 500);
+});
+test('exact split must match the amount', () => {
+  const ok = E.calcExpense(base({ amount: 1000, splitMode: 'exact', participants: ['a', 'b'], exacts: { a: 700, b: 300 } }));
+  assert.ok(ok.ok); near(ok.owed.a, 700);
+  const bad = E.calcExpense(base({ amount: 1000, splitMode: 'exact', participants: ['a', 'b'], exacts: { a: 700, b: 200 } }));
+  assert.ok(!bad.ok); assert.strictEqual(bad.errors[0].code, 'exactMismatch'); near(bad.errors[0].diff, 100);
 });
 
-// 2. Travel leg participation ("Jonaid didn't return")
-test('Travel per-leg participation excludes absent rider from return leg', () => {
-  const session = {
-    roundingStep: 0.01,
-    people: [
-      { id: 'S', name: 'Sifat' },
-      { id: 'K', name: 'Kawsar' },
-      { id: 'J', name: 'Jonaid' },
-      { id: 'R', name: 'Rakib' }
-    ],
-    expenses: [
-      { id: 'e1', title: 'Going', amount: 400, splitMode: 'equal', payers: [{ personId: 'S', amount: 400 }], participants: ['S', 'K', 'J', 'R'] },
-      { id: 'e2', title: 'Return', amount: 300, splitMode: 'equal', payers: [{ personId: 'R', amount: 300 }], participants: ['S', 'K', 'R'] }
-    ]
-  };
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.personStats.J.owed, 100);
-  assert.strictEqual(res.personStats.S.owed, 200);
-  assert.strictEqual(res.personStats.K.owed, 200);
-  assert.strictEqual(res.personStats.R.owed, 200);
+console.log('Adjustments');
+test('"took extra" is part of the amount and charged to that person', () => {
+  const r = E.calcExpense(base({ amount: 1000, adjustments: [{ personId: 'b', kind: 'extra', amount: 100 }] }), { unit: 0.01 });
+  near(sum(r.owed), 1000);
+  near(r.owed.b, 225 + 100); // (1000-100)/4 + 100
+  near(r.owed.a, 225);
+});
+test('"skipped" credits that person and others cover it', () => {
+  const r = E.calcExpense(base({ amount: 1000, adjustments: [{ personId: 'd', kind: 'skip', amount: 80 }] }), { unit: 0.01 });
+  near(sum(r.owed), 1000);
+  near(r.owed.d, (1000 + 80) / 4 - 80);
 });
 
-// 3. Weighted shares (adult=1, child=0.5)
-test('Weighted shares (half-fare child)', () => {
-  const session = {
-    roundingStep: 0.01,
-    people: [
-      { id: 'p1', name: 'Adult 1', weight: 1 },
-      { id: 'p2', name: 'Adult 2', weight: 1 },
-      { id: 'p3', name: 'Kid', weight: 0.5 }
-    ],
-    expenses: [
-      { id: 'e1', title: 'Ticket', amount: 500, splitMode: 'shares', payers: [{ personId: 'p1', amount: 500 }], participants: ['p1', 'p2', 'p3'] }
-    ]
-  };
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.personStats.p1.owed, 200);
-  assert.strictEqual(res.personStats.p2.owed, 200);
-  assert.strictEqual(res.personStats.p3.owed, 100);
+console.log('Restaurant items and extras');
+const dinner = () => base({
+  splitMode: 'items', amount: '', payers: [{ personId: 'c' }],
+  participants: ['a', 'b', 'c', 'd'],
+  items: [
+    { price: 400, assignees: ['a'] }, { price: 500, assignees: ['b'] }, { price: 300, assignees: ['c'] },
+    { price: 600, assignees: ['a', 'b', 'c'] }, { price: 200, assignees: ['d'] }
+  ],
+  extras: { servicePct: 10, vatPct: 15, discountType: 'flat', discountValue: 100 }
+});
+test('worked example from the idea document (total 2430)', () => {
+  const r = E.calcExpense(dinner(), { unit: 0.01 });
+  assert.ok(r.ok);
+  near(r.subtotal, 2000); near(r.service, 200); near(r.vat, 330); near(r.discount, 100); near(r.total, 2430);
+  near(r.owed.a, 729); near(r.owed.b, 850.5); near(r.owed.c, 607.5); near(r.owed.d, 243);
+});
+test('whole-taka rounding keeps the bill total', () => {
+  const r = E.calcExpense(dinner(), { unit: 1 });
+  assert.strictEqual(sum(r.owed), r.total);
+  assert.strictEqual(r.total, 2430);
+});
+test('item with nobody ticked is shared by everyone', () => {
+  const r = E.calcExpense(base({ splitMode: 'items', items: [{ price: 400, assignees: [] }] }));
+  assert.deepStrictEqual(r.owed, { a: 100, b: 100, c: 100, d: 100 });
+});
+test('percent discount', () => {
+  const r = E.calcExpense(base({ amount: 1000, extras: { discountType: 'percent', discountValue: 10 } }));
+  near(r.total, 900); near(sum(r.owed), 900);
+});
+test('tip and fee shared equally vs proportionally', () => {
+  const items = [{ price: 900, assignees: ['a'] }, { price: 100, assignees: ['b'] }];
+  const eq = E.calcExpense(base({ splitMode: 'items', participants: ['a', 'b'], items, extras: { fee: 100, shareMode: 'equal' } }), { unit: 0.01 });
+  near(eq.owed.a, 950); near(eq.owed.b, 150);
+  const pr = E.calcExpense(base({ splitMode: 'items', participants: ['a', 'b'], items, extras: { fee: 100, shareMode: 'proportional' } }), { unit: 0.01 });
+  near(pr.owed.a, 990); near(pr.owed.b, 110);
+});
+test('discount can never push the bill below zero', () => {
+  const r = E.calcExpense(base({ amount: 100, extras: { discountType: 'flat', discountValue: 500 } }));
+  assert.strictEqual(r.total, 0);
 });
 
-// 4. Multi-payer & payer not in participants
-test('Multi-payer and payer not in participants', () => {
-  const session = {
-    roundingStep: 0.01,
-    people: [
-      { id: 'p1', name: 'Host' },
-      { id: 'p2', name: 'Guest 1' },
-      { id: 'p3', name: 'Guest 2' }
-    ],
-    expenses: [
-      {
-        id: 'e1',
-        title: 'Snacks',
-        amount: 600,
-        splitMode: 'equal',
-        payers: [{ personId: 'p1', amount: 400 }, { personId: 'p2', amount: 200 }],
-        participants: ['p2', 'p3']
-      }
-    ]
-  };
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.personStats.p1.owed, 0);
-  assert.strictEqual(res.personStats.p1.net, 400);
-  assert.strictEqual(res.personStats.p2.net, -100);
-  assert.strictEqual(res.personStats.p3.net, -300);
-  assert.strictEqual(res.transfers.length, 2);
+console.log('Payers');
+test('several payers must match the bill', () => {
+  const r = E.calcExpense(base({ multiPayer: true, payers: [{ personId: 'a', amount: 800 }, { personId: 'b', amount: 200 }] }));
+  assert.ok(r.ok); assert.deepStrictEqual(r.paid, { a: 800, b: 200 });
+  const bad = E.calcExpense(base({ multiPayer: true, payers: [{ personId: 'a', amount: 800 }, { personId: 'b', amount: 100 }] }));
+  assert.strictEqual(bad.errors[0].code, 'payersMismatch'); near(bad.errors[0].diff, 100);
+});
+test('missing payer and missing amount are errors', () => {
+  assert.strictEqual(E.calcExpense(base({ payers: [] })).errors[0].code, 'noPayer');
+  assert.ok(E.calcExpense(base({ amount: '' })).errors.some((e) => e.code === 'noAmount'));
+  assert.ok(E.calcExpense(base({ participants: [] })).errors.some((e) => e.code === 'noParticipants'));
+});
+test('payer does not have to be in the split', () => {
+  const r = E.calcExpense(base({ payers: [{ personId: 'z' }] }));
+  assert.ok(r.ok); assert.deepStrictEqual(r.paid, { z: 1000 });
 });
 
-// 5. Mess meal-rate (consumption pool rate)
-test('Mess meal-rate consumption split', () => {
-  const session = {
-    roundingStep: 0.01,
-    people: [
-      { id: 'p1', name: 'A' },
-      { id: 'p2', name: 'B' }
-    ],
-    expenses: [
-      {
-        id: 'e1',
-        title: 'Monthly Bazar',
-        amount: 3000,
-        splitMode: 'consumption',
-        usePoolRate: true,
-        units: { p1: 40, p2: 20 },
-        payers: [{ personId: 'p1', amount: 3000 }],
-        participants: ['p1', 'p2']
-      }
-    ]
-  };
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.personStats.p1.owed, 2000);
-  assert.strictEqual(res.personStats.p2.owed, 1000);
+console.log('Session totals and settlement');
+const people = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id }));
+const trip = () => ({
+  people, settings: { rounding: 'unit' }, expenses: [
+    { id: '1', title: 'Going', category: 'transport', amount: 1200, splitMode: 'equal', participants: ['a', 'b', 'c', 'd', 'e'], payers: [{ personId: 'a' }], extras: {} },
+    { id: '2', title: 'Return', category: 'transport', amount: 900, splitMode: 'equal', participants: ['a', 'b', 'd', 'e'], payers: [{ personId: 'd' }], extras: {} },
+    { id: '3', title: 'Toll', category: 'transport', amount: 150, splitMode: 'equal', participants: ['a', 'b', 'c', 'd', 'e'], payers: [{ personId: 'e' }], extras: {} }
+  ]
 });
-
-// 6. Ride share drop-off segment distance split
-test('Ride share drop-off distance segment split (A drops at 5km, B drops at 10km, fare 300)', () => {
-  // First 5km (150 Tk) shared by A & B -> 75 each; last 5km (150 Tk) solely B -> B pays 225, A pays 75
-  const session = {
-    roundingStep: 0.01,
-    people: [{ id: 'A', name: 'A' }, { id: 'B', name: 'B' }],
-    expenses: [
-      {
-        id: 'e1',
-        title: 'CNG',
-        amount: 300,
-        splitMode: 'distance',
-        distances: { A: 5, B: 10 },
-        payers: [{ personId: 'B', amount: 300 }],
-        participants: ['A', 'B']
-      }
-    ]
-  };
-  const res = calculator.calcSession(session);
-  assert.strictEqual(res.personStats.A.owed, 75);
-  assert.strictEqual(res.personStats.B.owed, 225);
+test('someone who skipped the return leg pays less', () => {
+  const c = E.computeSession(trip());
+  assert.strictEqual(c.grand, 2250);
+  assert.strictEqual(c.owed.c, 240 + 30); // going 1200/5, toll 150/5, no return
+  assert.strictEqual(c.owed.a, 240 + 225 + 30);
 });
-
-// 7. Rounding reconciliation (100 / 3 = 33.33, 33.33, 33.34 => sum == 100.00)
-test('Rounding reconciliation guarantees sum(owed) === total with zero missing paisa', () => {
-  const r = rounding.reconcileRounding({ a: 33.3333, b: 33.3333, c: 33.3333 }, 100, { step: 0.01, remainderPersonId: 'a' });
-  const sum = Number((r.rounded.a + r.rounded.b + r.rounded.c).toFixed(2));
-  assert.strictEqual(sum, 100);
-  assert.strictEqual(r.rounded.a, 33.34);
+test('balances always add up to zero', () => {
+  const c = E.computeSession(trip());
+  assert.strictEqual(sum(c.net), 0);
+  assert.strictEqual(sum(c.paid), c.grand);
+  assert.strictEqual(sum(c.owed), c.grand);
 });
-
-// 8. Settle-to-one-person hub mode + recorded paid payment
-test('Settle to one person (hub mode) and recorded payment reduction', () => {
-  const res = settle.computeSettlements({ a: 300, b: -100, c: -200 }, {
-    mode: 'hub',
-    hubPersonId: 'a',
-    payments: [{ from: 'c', to: 'a', amount: 150, status: 'paid' }]
+function applyPays(net, pays) {
+  const n = Object.assign({}, net);
+  pays.forEach((p) => { n[p.from] = E.r2(n[p.from] + p.amount); n[p.to] = E.r2(n[p.to] - p.amount); });
+  return n;
+}
+test('settlement clears every balance (fewest, greedy, hub)', () => {
+  const c = E.computeSession(trip());
+  [E.settle.fewest(c.net), E.settle.greedy(c.net), E.settle.hub(c.net, 'a')].forEach((pays) => {
+    Object.values(applyPays(c.net, pays)).forEach((v) => near(v, 0));
   });
-  assert.strictEqual(res.adjustedBalances.c, -50);
-  assert.strictEqual(res.adjustedBalances.a, 150);
-  assert.strictEqual(res.transfers.length, 2);
+});
+test('fewest payments beats greedy when groups cancel out', () => {
+  // two independent pairs plus a trio: 5 people with balances, but only 3 payments needed
+  const net = { a: 100, b: -100, c: 50, d: -50, e: 0 };
+  const f = E.settle.fewest(net);
+  assert.strictEqual(f.length, 2);
+  // greedy would pair biggest debtor with biggest creditor, here also 2; use a harder case
+  const hard = { a: 60, b: 40, c: -50, d: -50 };
+  const fh = E.settle.fewest(hard), gh = E.settle.greedy(hard);
+  assert.ok(fh.length <= gh.length);
+  Object.values(applyPays(hard, fh)).forEach((v) => near(v, 0));
+});
+test('fewest finds the minimum on a tricky case', () => {
+  // {+7, +3} vs {-5, -5}: needs 3 payments; {+5,-5} and {+5,-5}: needs 2. Balances: 5,-5,5,-5
+  const net = { a: 5, b: -5, c: 5, d: -5 };
+  assert.strictEqual(E.settle.fewest(net).length, 2);
+  const net2 = { a: 7, b: 3, c: -5, d: -5 };
+  assert.strictEqual(E.settle.fewest(net2).length, 3);
+});
+test('hub mode: everyone deals only with the collector', () => {
+  const c = E.computeSession(trip());
+  E.settle.hub(c.net, 'b').forEach((p) => assert.ok(p.from === 'b' || p.to === 'b'));
+});
+test('invalid expenses are left out of totals', () => {
+  const s = trip();
+  s.expenses.push({ id: '9', title: 'Broken', amount: 100, splitMode: 'equal', participants: [], payers: [{ personId: 'a' }] });
+  const c = E.computeSession(s);
+  assert.strictEqual(c.grand, 2250);
+  assert.deepStrictEqual(c.invalid, ['9']);
+});
+test('exact rounding mode keeps paisa', () => {
+  const s = { people: people.slice(0, 3), settings: { rounding: 'exact' }, expenses: [{ id: '1', title: 'x', amount: 100, splitMode: 'equal', participants: ['a', 'b', 'c'], payers: [{ personId: 'a' }], extras: {} }] };
+  const c = E.computeSession(s);
+  assert.strictEqual(sum(c.net), 0);
+  assert.strictEqual(c.owed.a + c.owed.b + c.owed.c, 100);
+});
+test('stress: random sessions always reconcile', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 300; k++) {
+    const n = 2 + Math.floor(rnd() * 6);
+    const ppl = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'p' + i }));
+    const ex = [];
+    for (let j = 0; j < 1 + Math.floor(rnd() * 5); j++) {
+      const parts = ppl.filter(() => rnd() > 0.3).map((p) => p.id);
+      if (!parts.length) parts.push('p0');
+      ex.push({
+        id: 'e' + j, title: 't', amount: Math.round(rnd() * 5000 * 100) / 100 + 1,
+        splitMode: ['equal', 'shares', 'percent'][Math.floor(rnd() * 3)],
+        shares: Object.fromEntries(parts.map((p) => [p, 1 + Math.floor(rnd() * 3)])),
+        percents: Object.fromEntries(parts.map((p) => [p, 100 / parts.length])),
+        participants: parts, payers: [{ personId: 'p' + Math.floor(rnd() * n) }],
+        extras: { servicePct: rnd() > 0.5 ? 10 : 0, vatPct: rnd() > 0.5 ? 15 : 0, discountType: 'flat', discountValue: rnd() > 0.7 ? 50 : 0, tip: rnd() > 0.8 ? 33 : 0, shareMode: rnd() > 0.5 ? 'equal' : 'proportional' }
+      });
+    }
+    [1, 0.01].forEach((u) => {
+      const c = E.computeSession({ people: ppl, settings: { rounding: u === 1 ? 'unit' : 'exact' }, expenses: ex });
+      assert.ok(Math.abs(sum(c.net)) < 0.011, 'net sum ' + sum(c.net));
+      const pays = E.settle.fewest(c.net);
+      Object.values(applyPays(c.net, pays)).forEach((v) => assert.ok(Math.abs(v) < 0.011, 'unsettled ' + v));
+      assert.ok(pays.length <= Math.max(0, n - 1));
+    });
+  }
 });
 
-// 9. XSS sanitization & Bangla digits
-test('XSS escapeHtml neutralizes script tags & Bangla digits format cleanly', () => {
-  const escaped = sanitize.escapeHtml('<img src=x onerror="alert(1)">');
-  assert.ok(!escaped.includes('<img'));
-  assert.ok(escaped.includes('&lt;img'));
-  assert.strictEqual(currency.formatMoney(1234.5, 'BDT', { banglaDigits: true }), '৳১,২৩৪.৫০');
-});
-
-console.log(`\nAll ${passed} tests passed!`);
+console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (with failures)' : ''));
